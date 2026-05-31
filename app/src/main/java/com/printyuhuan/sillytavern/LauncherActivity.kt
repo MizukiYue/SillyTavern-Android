@@ -40,13 +40,22 @@ class LauncherActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FullscreenMode.apply(this)
         requestNotificationPermission()
         buildUi()
     }
 
     override fun onResume() {
         super.onResume()
+        FullscreenMode.apply(this)
         handler.post(refreshRunnable)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            FullscreenMode.apply(this)
+        }
     }
 
     override fun onPause() {

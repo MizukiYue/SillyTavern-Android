@@ -24,9 +24,22 @@ class ConfigActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FullscreenMode.apply(this)
         ConfigStore.ensureConfig(this)
         buildUi()
         loadConfig()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        FullscreenMode.apply(this)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            FullscreenMode.apply(this)
+        }
     }
 
     private fun buildUi() {

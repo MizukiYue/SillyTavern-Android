@@ -29,11 +29,24 @@ class WebViewActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FullscreenMode.apply(this)
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         webView = WebView(this)
         setContentView(webView, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         configureWebView()
         webView.loadUrl(RuntimePaths.url(this))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        FullscreenMode.apply(this)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            FullscreenMode.apply(this)
+        }
     }
 
     override fun onDestroy() {

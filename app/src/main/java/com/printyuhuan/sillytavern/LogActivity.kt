@@ -24,6 +24,7 @@ class LogActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FullscreenMode.apply(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -44,7 +45,15 @@ class LogActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        FullscreenMode.apply(this)
         handler.post(refreshRunnable)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            FullscreenMode.apply(this)
+        }
     }
 
     override fun onPause() {
