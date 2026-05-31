@@ -1,23 +1,14 @@
 package com.printyuhuan.sillytavern
 
 import android.app.Activity
-import android.os.Build
 import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.view.WindowManager
 
 object FullscreenMode {
     @Suppress("DEPRECATION")
     fun apply(activity: Activity) {
-        val window = activity.window
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.let { controller ->
-                controller.hide(WindowInsets.Type.statusBars())
-                controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-        } else {
+        runCatching {
+            val window = activity.window
             window.setFlags(
                 WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN,
