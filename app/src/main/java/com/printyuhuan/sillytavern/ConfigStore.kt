@@ -21,6 +21,8 @@ object ConfigStore {
         RuntimePaths.dataDir(context).mkdirs()
         if (!RuntimePaths.configFile(context).exists()) {
             writeDefault(context)
+        } else {
+            ensureAndroidPerformanceDefaults(context)
         }
     }
 
@@ -59,8 +61,29 @@ object ConfigStore {
               hostname: 127.0.0.1
               port: -1
               avoidLocalhost: true
+            performance:
+              lazyLoadCharacters: true
+              memoryCacheCapacity: "0"
+              useDiskCache: true
+              characterListConcurrency: 4
+              requestBodyLimit: "20mb"
+              uploadFieldSizeLimit: "20mb"
             """.trimIndent() + "\n",
         )
+    }
+
+    private fun ensureAndroidPerformanceDefaults(context: Context) {
+        var raw = RuntimePaths.configFile(context).readText()
+        val original = raw
+        raw = ensureNestedScalar(raw, "performance", "lazyLoadCharacters", "true")
+        raw = ensureNestedScalar(raw, "performance", "memoryCacheCapacity", yamlQuote("0"))
+        raw = ensureNestedScalar(raw, "performance", "useDiskCache", "true")
+        raw = ensureNestedScalar(raw, "performance", "characterListConcurrency", "4")
+        raw = ensureNestedScalar(raw, "performance", "requestBodyLimit", yamlQuote("20mb"))
+        raw = ensureNestedScalar(raw, "performance", "uploadFieldSizeLimit", yamlQuote("20mb"))
+        if (raw != original) {
+            writeRaw(context, raw)
+        }
     }
 
     fun readPort(context: Context): Int {
@@ -157,6 +180,14 @@ object ConfigStore {
 
         lines.add(start + 1, "  $child: $value")
         return lines.joinToString("\n").trimEnd() + "\n"
+    }
+
+    private fun ensureNestedScalar(text: String, parent: String, child: String, value: String): String {
+        return if (readNestedScalar(text, parent, child) == null) {
+            setNestedScalar(text, parent, child, value)
+        } else {
+            text
+        }
     }
 
     private fun yamlQuote(value: String): String {
