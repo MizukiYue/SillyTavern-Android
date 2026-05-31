@@ -19,22 +19,22 @@ while IFS= read -r nested_zip; do
   unzip -oq "$nested_zip" -d "$TMP_DIR"
 done < <(find "$ARTIFACT_DIR" -type f -name '*.zip')
 
-SEARCH_ROOTS=("$ARTIFACT_DIR" "$TMP_DIR")
-CANDIDATE=""
+mapfile -t CANDIDATES < <(
+  find "$ARTIFACT_DIR" "$TMP_DIR" -type f \
+    ! -name '*.sha256' \
+    ! -name '*.sha512' \
+    ! -name '*.txt' \
+    ! -name '*.json' \
+    -printf '%s\t%p\n' | sort -nr
+)
 
-for root in "${SEARCH_ROOTS[@]}"; do
-  CANDIDATE="$(find "$root" -type f \( -name 'libnode.so' -o -name 'node' -o -name 'node-*' -o -name 'libnode*' \) -print | head -n 1 || true)"
-  if [[ -n "$CANDIDATE" ]]; then
-    break
-  fi
-done
-
-if [[ -z "$CANDIDATE" ]]; then
+if [[ "${#CANDIDATES[@]}" -eq 0 ]]; then
   echo "Could not find libnode in artifact. Contents:" >&2
   find "$ARTIFACT_DIR" -maxdepth 4 -type f -print >&2
   exit 1
 fi
 
+CANDIDATE="${CANDIDATES[0]#*$'\t'}"
 cp "$CANDIDATE" "$DEST_FILE"
 chmod 755 "$DEST_FILE"
 
