@@ -1,0 +1,54 @@
+name: Check Upstream SillyTavern
+
+on:
+  schedule:
+    - cron: "20 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Detect latest release
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest="$(gh api repos/SillyTavern/SillyTavern/releases/latest --jq .tag_name)"
+          current="$(git -C third_party/SillyTavern describe --tags --exact-match 2>/dev/null || git -C third_party/SillyTavern rev-parse --short HEAD)"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          echo "Current: $current"
+          echo "Latest:  $latest"
+
+      - name: Bump submodule
+        if: steps.latest.outputs.latest != steps.latest.outputs.current
+        run: |
+          set -euo pipefail
+          git -C third_party/SillyTavern fetch --tags origin
+          git -C third_party/SillyTavern checkout "${{ steps.latest.outputs.latest }}"
+          git add third_party/SillyTavern
+
+      - name: Create update pull request
+        if: steps.latest.outputs.latest != steps.latest.outputs.current
+        uses: peter-evans/create-pull-request@v7
+        with:
+          commit-message: Bump SillyTavern to ${{ steps.latest.outputs.latest }}
+          title: Bump SillyTavern to ${{ steps.latest.outputs.latest }}
+          body: |
+            Updates the upstream SillyTavern submodule from `${{ steps.latest.outputs.current }}` to `${{ steps.latest.outputs.latest }}`.
+
+            The APK workflow will package this submodule revision into runtime assets.
+          branch: automation/bump-sillytavern-${{ steps.latest.outputs.latest }}

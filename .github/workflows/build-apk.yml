@@ -1,0 +1,109 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish a GitHub Release from this run
+        required: false
+        default: "false"
+        type: choice
+        options: ["false", "true"]
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  NODE_BUILD_REPOSITORY: print-yuhuan/Node-Build
+  NODE_BUILD_RUN_ID: "26700968330"
+  NODE_BUILD_ARTIFACT_NAME: libnode-android-arm64-node-24.16.0-api-28
+  GRADLE_VERSION: 8.10.2
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: third_party/SillyTavern/package-lock.json
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Install packaging tools
+        run: sudo apt-get update && sudo apt-get install -y zip rsync unzip
+
+      - name: Restore libnode cache
+        id: libnode-cache
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/jniLibs/arm64-v8a/libnode.so
+          key: libnode-${{ env.NODE_BUILD_ARTIFACT_NAME }}-run-${{ env.NODE_BUILD_RUN_ID }}
+
+      - name: Download libnode artifact
+        if: steps.libnode-cache.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          repository: ${{ env.NODE_BUILD_REPOSITORY }}
+          run-id: ${{ env.NODE_BUILD_RUN_ID }}
+          name: ${{ env.NODE_BUILD_ARTIFACT_NAME }}
+          path: build/libnode-artifact
+          github-token: ${{ secrets.NODE_BUILD_TOKEN || github.token }}
+
+      - name: Install libnode.so
+        if: steps.libnode-cache.outputs.cache-hit != 'true'
+        run: bash scripts/install-libnode-artifact.sh build/libnode-artifact
+
+      - name: Install SillyTavern dependencies
+        working-directory: third_party/SillyTavern
+        run: npm ci --omit=dev
+
+      - name: Package SillyTavern runtime assets
+        run: bash scripts/package-st-assets.sh third_party/SillyTavern
+
+      - name: Build release APK
+        run: gradle :app:assembleRelease --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SillyTavern-Android-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/') || inputs.publish_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}
+          name: SillyTavern Android ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}
+          files: app/build/outputs/apk/release/*.apk
+          make_latest: false
