@@ -9,6 +9,7 @@ app/src/main/assets/sillytavern-code.zip
 app/src/main/assets/sillytavern-modules.zip
 app/src/main/assets/runtime-version.json
 app/src/main/jniLibs/arm64-v8a/libnode.so
+app/src/main/jniLibs/arm64-v8a/libc++_shared.so
 
 node_modules/
 *.apk

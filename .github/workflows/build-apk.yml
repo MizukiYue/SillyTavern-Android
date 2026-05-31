@@ -20,6 +20,7 @@ env:
   NODE_BUILD_REPOSITORY: print-yuhuan/Node-Build
   NODE_BUILD_RUN_ID: "26700968330"
   NODE_BUILD_ARTIFACT_NAME: libnode-android-arm64-node-24.16.0-api-28
+  ANDROID_NDK_VERSION: "27.2.12479018"
   GRADLE_VERSION: 8.10.2
 
 jobs:
@@ -51,7 +52,7 @@ jobs:
 
       - name: Install Android platform
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;${ANDROID_NDK_VERSION}"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -61,12 +62,12 @@ jobs:
       - name: Install packaging tools
         run: sudo apt-get update && sudo apt-get install -y zip rsync unzip
 
-      - name: Restore libnode cache
+      - name: Restore native library cache
         id: libnode-cache
         uses: actions/cache@v4
         with:
-          path: app/src/main/jniLibs/arm64-v8a/libnode.so
-          key: libnode-${{ env.NODE_BUILD_ARTIFACT_NAME }}-run-${{ env.NODE_BUILD_RUN_ID }}
+          path: app/src/main/jniLibs/arm64-v8a
+          key: libnode-${{ env.NODE_BUILD_ARTIFACT_NAME }}-run-${{ env.NODE_BUILD_RUN_ID }}-ndk-${{ env.ANDROID_NDK_VERSION }}
 
       - name: Download libnode artifact
         if: steps.libnode-cache.outputs.cache-hit != 'true'
@@ -81,6 +82,9 @@ jobs:
       - name: Install libnode.so
         if: steps.libnode-cache.outputs.cache-hit != 'true'
         run: bash scripts/install-libnode-artifact.sh build/libnode-artifact
+
+      - name: Install Android C++ runtime
+        run: bash scripts/install-android-cxx-runtime.sh
 
       - name: Install SillyTavern dependencies
         working-directory: third_party/SillyTavern

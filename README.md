@@ -22,7 +22,8 @@ GitHub requires authentication to download workflow artifacts. For reliable cros
 Local builds need these generated files:
 
 - `app/src/main/jniLibs/arm64-v8a/libnode.so`
+- `app/src/main/jniLibs/arm64-v8a/libc++_shared.so`
 - `app/src/main/assets/sillytavern-code.zip`
 - `app/src/main/assets/sillytavern-modules.zip`
 
-CI creates them automatically. Locally, run equivalent script steps after providing a GitHub token for the Node artifact and running `npm ci --omit=dev` in the submodule.
+CI creates them automatically. Locally, run equivalent script steps after providing a GitHub token for the Node artifact, installing an Android NDK, and running `npm ci --omit=dev` in the submodule.

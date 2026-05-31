@@ -4,6 +4,7 @@ set -euo pipefail
 ARTIFACT_DIR="${1:-build/libnode-artifact}"
 DEST_DIR="app/src/main/jniLibs/arm64-v8a"
 DEST_FILE="$DEST_DIR/libnode.so"
+CXX_DEST_FILE="$DEST_DIR/libc++_shared.so"
 
 mkdir -p "$DEST_DIR"
 
@@ -45,3 +46,17 @@ if [[ "$SIZE" -lt 1000000 ]]; then
 fi
 
 echo "Installed $DEST_FILE from $CANDIDATE ($SIZE bytes)"
+
+CXX_CANDIDATE="$(find "$ARTIFACT_DIR" "$TMP_DIR" -type f -name 'libc++_shared.so' -print -quit)"
+if [[ -n "$CXX_CANDIDATE" ]]; then
+  cp "$CXX_CANDIDATE" "$CXX_DEST_FILE"
+  chmod 755 "$CXX_DEST_FILE"
+  CXX_SIZE="$(wc -c < "$CXX_DEST_FILE")"
+  if [[ "$CXX_SIZE" -lt 100000 ]]; then
+    echo "libc++_shared.so looks too small: $CXX_SIZE bytes" >&2
+    exit 1
+  fi
+  echo "Installed $CXX_DEST_FILE from $CXX_CANDIDATE ($CXX_SIZE bytes)"
+else
+  echo "No libc++_shared.so found in artifact; install it from the Android NDK before building the APK."
+fi
