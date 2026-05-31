@@ -72,6 +72,11 @@ class NodeService : Service() {
                 require(nodeBin.isFile) {
                     "Missing ${nodeBin.absolutePath}. The APK must include app/src/main/jniLibs/arm64-v8a/libnode.so"
                 }
+                val nativeLibraryDir = nodeBin.parentFile?.absolutePath.orEmpty()
+                val cxxRuntime = File(nativeLibraryDir, "libc++_shared.so")
+                require(cxxRuntime.isFile) {
+                    "Missing ${cxxRuntime.absolutePath}. The APK must include app/src/main/jniLibs/arm64-v8a/libc++_shared.so"
+                }
 
                 val runtime = RuntimePaths.runtimeDir(this)
                 val dataRoot = RuntimePaths.dataDir(this)
@@ -98,9 +103,22 @@ class NodeService : Service() {
                     .redirectErrorStream(true)
 
                 builder.environment().apply {
+                    val inheritedPath = get("PATH").orEmpty()
+                    val inheritedLibraryPath = get("LD_LIBRARY_PATH").orEmpty()
                     put("HOME", filesDir.absolutePath)
                     put("TMPDIR", cacheDir.absolutePath)
-                    put("PATH", nodeBin.parentFile?.absolutePath.orEmpty())
+                    put(
+                        "PATH",
+                        listOf(nativeLibraryDir, inheritedPath)
+                            .filter { it.isNotBlank() }
+                            .joinToString(":"),
+                    )
+                    put(
+                        "LD_LIBRARY_PATH",
+                        listOf(nativeLibraryDir, inheritedLibraryPath)
+                            .filter { it.isNotBlank() }
+                            .joinToString(":"),
+                    )
                     put("NO_COLOR", "1")
                 }
 
