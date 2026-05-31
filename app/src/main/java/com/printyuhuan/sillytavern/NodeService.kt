@@ -119,6 +119,7 @@ class NodeService : Service() {
                             .filter { it.isNotBlank() }
                             .joinToString(":"),
                     )
+                    put("SILLYTAVERN_ANDROID", "1")
                     put("NO_COLOR", "1")
                 }
 

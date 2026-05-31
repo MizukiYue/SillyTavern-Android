@@ -1,0 +1,119 @@
+diff --git a/default/config.yaml b/default/config.yaml
+index e61f783ff..fdefc3425 100644
+--- a/default/config.yaml
++++ b/default/config.yaml
+@@ -251,0 +252,6 @@ performance:
++  # Maximum concurrent character card reads for the character list. Set to 0 for unbounded.
++  characterListConcurrency: 0
++  # Maximum request body size for JSON and form submissions.
++  requestBodyLimit: '500mb'
++  # Maximum multipart form field size for uploads.
++  uploadFieldSizeLimit: '500mb'
+diff --git a/src/endpoints/characters.js b/src/endpoints/characters.js
+index 8e2a9dc55..cebe78c25 100644
+--- a/src/endpoints/characters.js
++++ b/src/endpoints/characters.js
+@@ -36,0 +37 @@ const useDiskCache = !!getConfigValue('performance.useDiskCache', true, 'boolean
++const characterListConcurrency = Math.max(0, Math.floor(Number(getConfigValue('performance.characterListConcurrency', isAndroid ? 4 : 0, 'number')) || 0));
+@@ -396,0 +398,19 @@ const toShallow = (character) => {
++async function mapWithConcurrency(items, limit, mapper) {
++    if (!Number.isFinite(limit) || limit <= 0 || limit >= items.length) {
++        return Promise.all(items.map(mapper));
++    }
++
++    const results = new Array(items.length);
++    let nextIndex = 0;
++    const workerCount = Math.min(limit, items.length);
++    const workers = Array.from({ length: workerCount }, async () => {
++        while (nextIndex < items.length) {
++            const currentIndex = nextIndex++;
++            results[currentIndex] = await mapper(items[currentIndex], currentIndex);
++        }
++    });
++
++    await Promise.all(workers);
++    return results;
++}
++
+@@ -1468,2 +1488,6 @@ router.post('/all', async function (request, response) {
+-        const processingPromises = pngFiles.map(file => processCharacter(file, request.user.directories, { shallow: useShallowCharacters }));
+-        const data = (await Promise.all(processingPromises)).filter(c => c.name);
++        const characters = await mapWithConcurrency(
++            pngFiles,
++            characterListConcurrency,
++            file => processCharacter(file, request.user.directories, { shallow: useShallowCharacters }),
++        );
++        const data = characters.filter(c => c.name);
+diff --git a/src/middleware/webpack-serve.js b/src/middleware/webpack-serve.js
+index f028573cb..7206c4df8 100644
+--- a/src/middleware/webpack-serve.js
++++ b/src/middleware/webpack-serve.js
+@@ -1,0 +2,2 @@ import path from 'node:path';
++import fs from 'node:fs';
++import process from 'node:process';
+@@ -5,0 +8,19 @@ export default function getWebpackServeMiddleware() {
++    function shouldUsePrebuiltDist() {
++        return process.env.SILLYTAVERN_ANDROID === '1' || process.env.SILLYTAVERN_USE_DIST === '1';
++    }
++
++    function getOutputFile(config) {
++        return path.join(config.output?.path ?? '', config.output?.filename ?? '');
++    }
++
++    function getServeConfig() {
++        if (shouldUsePrebuiltDist()) {
++            const distConfig = getPublicLibConfig({ forceDist: true });
++            if (fs.existsSync(getOutputFile(distConfig))) {
++                return distConfig;
++            }
++        }
++
++        return getPublicLibConfig();
++    }
++
+@@ -14 +35 @@ export default function getWebpackServeMiddleware() {
+-        const publicLibConfig = getPublicLibConfig();
++        const publicLibConfig = getServeConfig();
+@@ -33,0 +55,9 @@ export default function getWebpackServeMiddleware() {
++        if (shouldUsePrebuiltDist()) {
++            const distConfig = getPublicLibConfig({ forceDist: true });
++            if (fs.existsSync(getOutputFile(distConfig))) {
++                console.log('Using precompiled frontend libraries.');
++                return Promise.resolve();
++            }
++            console.warn('Precompiled frontend libraries were not found; compiling at startup.');
++        }
++
+@@ -37 +67 @@ export default function getWebpackServeMiddleware() {
+-        const publicLibConfig = getPublicLibConfig({ forceDist, pruneCache });
++        const publicLibConfig = getPublicLibConfig({ forceDist: forceDist || shouldUsePrebuiltDist(), pruneCache });
+diff --git a/src/server-main.js b/src/server-main.js
+index 00d446826..2d3fcfcf7 100644
+--- a/src/server-main.js
++++ b/src/server-main.js
+@@ -19,0 +20 @@ import bodyParser from 'body-parser';
++import bytes from 'bytes';
+@@ -110,2 +111,18 @@ app.use(responseTime());
+-app.use(bodyParser.json({ limit: '500mb' }));
+-app.use(bodyParser.urlencoded({ extended: true, limit: '500mb' }));
++function getByteLimitConfig(key, defaultValue) {
++    const value = getConfigValue(key, defaultValue);
++    const parsed = typeof value === 'number' ? value : bytes.parse(String(value));
++    const fallback = typeof defaultValue === 'number' ? defaultValue : bytes.parse(String(defaultValue));
++
++    if (Number.isFinite(parsed) && parsed > 0) {
++        return parsed;
++    }
++
++    console.warn(`Invalid byte limit for ${key}: ${value}. Falling back to ${defaultValue}.`);
++    return fallback;
++}
++
++const requestBodyLimit = getByteLimitConfig('performance.requestBodyLimit', '500mb');
++const uploadFieldSizeLimit = getByteLimitConfig('performance.uploadFieldSizeLimit', requestBodyLimit);
++
++app.use(bodyParser.json({ limit: requestBodyLimit }));
++app.use(bodyParser.urlencoded({ extended: true, limit: requestBodyLimit }));
+@@ -269 +286 @@ const uploadsPath = path.join(cliArgs.dataRoot, UPLOADS_DIRECTORY);
+-app.use(multer({ dest: uploadsPath, limits: { fieldSize: 500 * 1024 * 1024 } }).single('avatar'));
++app.use(multer({ dest: uploadsPath, limits: { fieldSize: uploadFieldSizeLimit } }).single('avatar'));
